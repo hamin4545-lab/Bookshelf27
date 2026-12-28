@@ -474,4 +474,211 @@
     el.className = "book";
     const h = hashString(book.title || "book");
     const spineColor = SPINE_COLORS[h % SPINE_COLORS.length];
-    const height = 132 + (
+    const height = 132 + (h % 38);
+    el.style.height = height + "px";
+    el.style.width = getSpineWidth(book.pages) + "px";
+    el.style.backgroundColor = spineColor;
+
+    // 표지 이미지가 있으면 왼쪽 끝부분을 책등 배경으로 적용
+    if (book.coverUrl) {
+      el.classList.add("has-cover");
+      el.style.backgroundImage = `url("${book.coverUrl}")`;
+    }
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "book-title";
+    titleEl.textContent = book.title || "제목 없음";
+    el.appendChild(titleEl);
+
+    const bandColor = GENRE_COLORS[book.genre] || "#e5e7eb";
+    const bandEl = document.createElement("div");
+    bandEl.className = "genre-band";
+    bandEl.style.backgroundColor = bandColor;
+    bandEl.title = book.genre ? `장르: ${book.genre}` : "장르 미지정";
+    el.appendChild(bandEl);
+
+    el.addEventListener("click", () => openDetail(book));
+    return el;
+  }
+
+  function renderBooks(books) {
+    topShelf.innerHTML = "";
+    bottomShelf.innerHTML = "";
+
+    const visible = books.filter(b => b.status !== "읽고 싶은 책");
+    const finished = visible.filter(b => b.status === "완독");
+    const others = visible.filter(b => b.status === "읽는 중" || b.status === "중단");
+
+    if (finished.length === 0) {
+      topShelf.innerHTML = '<div class="shelf-empty">완독한 책이 아직 없습니다.</div>';
+    } else {
+      finished.forEach(b => topShelf.appendChild(createBookEl(b)));
+    }
+
+    if (others.length === 0) {
+      bottomShelf.innerHTML = '<div class="shelf-empty">읽는 중이거나 중단한 책이 없습니다.</div>';
+    } else {
+      others.forEach(b => bottomShelf.appendChild(createBookEl(b)));
+    }
+
+    genreLegend.innerHTML = Object.entries(GENRE_COLORS)
+      .map(([name, color]) => `<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>${name}</span>`)
+      .join("");
+
+    const totalPages = finished.reduce((sum, b) => sum + (Number(b.pages) || 0), 0);
+    const pagesText = totalPages > 0 ? ` · 총 ${totalPages.toLocaleString()}쪽` : "";
+    statsText.textContent = `완독 ${finished.length}권${pagesText} · 진행/중단 ${others.length}권`;
+  }
+
+  function openDetail(book) {
+    document.getElementById("detailTitle").textContent = book.title || "제목 없음";
+    const bandColor = GENRE_COLORS[book.genre] || "#e5e7eb";
+    const stars = (book.rating !== null && book.rating !== undefined && book.rating !== "")
+      ? `★ ${book.rating} / 5`
+      : "-";
+    const pagesStr = (book.pages !== null && book.pages !== undefined && book.pages !== "")
+      ? `${Number(book.pages).toLocaleString()}쪽`
+      : "-";
+
+    const coverImg = book.coverUrl
+      ? `<img class="detail-cover" src="${book.coverUrl}" alt="표지" />`
+      : "";
+
+    let html = `
+      <div class="detail-layout">
+        ${coverImg}
+        <div class="detail-info">
+          <div class="detail-row"><div class="detail-label">장르</div><div class="detail-val"><span class="genre-pill" style="background:${bandColor}">${book.genre || "미지정"}</span></div></div>
+          <div class="detail-row"><div class="detail-label">저자</div><div class="detail-val">${book.author || "-"}</div></div>
+          <div class="detail-row"><div class="detail-label">출판사</div><div class="detail-val">${book.publisher || "-"}</div></div>
+          <div class="detail-row"><div class="detail-label">쪽수</div><div class="detail-val">${pagesStr}</div></div>
+          <div class="detail-row"><div class="detail-label">평점</div><div class="detail-val">${stars}</div></div>
+          <div class="detail-row"><div class="detail-label">읽은 기간</div><div class="detail-val">${book.period || "-"}</div></div>
+        </div>
+      </div>
+    `;
+    if (book.review) {
+      html += `<div class="review-box">${book.review}</div>`;
+    }
+    document.getElementById("detailBody").innerHTML = html;
+    document.getElementById("detailModal").classList.add("open");
+  }
+
+  async function fetchFromNotion(config) {
+    const { token, dbId, proxy } = config;
+    if (!token || !dbId || !proxy) {
+      setStatus("토큰, Database ID, CORS 프록시 URL을 모두 입력해 주세요.", "error");
+      return;
+    }
+    setStatus("노션에서 데이터를 불러오는 중...", "loading");
+
+    const cleanDbId = dbId.replace(/[^a-zA-Z0-9]/g, "");
+    const targetUrl = `https://api.notion.com/v1/databases/${cleanDbId}/query`;
+    const fetchUrl = proxy + encodeURIComponent(targetUrl);
+
+    try {
+      let allResults = [];
+      let hasMore = true;
+      let nextCursor = undefined;
+
+      while (hasMore) {
+        const body = { page_size: 100 };
+        if (nextCursor) body.start_cursor = nextCursor;
+
+        const res = await fetch(fetchUrl, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token.trim()}`,
+            "Notion-Version": "2022-06-28",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(body)
+        });
+
+        if (!res.ok) {
+          const errText = await res.text().catch(() => "");
+          throw new Error(`HTTP ${res.status} 오류 ${errText ? "(" + errText.slice(0, 80) + ")" : ""}`);
+        }
+
+        const data = await res.json();
+        allResults = allResults.concat(data.results || []);
+        hasMore = Boolean(data.has_more);
+        nextCursor = data.next_cursor;
+      }
+
+      const books = allResults.map(page => {
+        const p = page.properties || {};
+        return {
+          title: getTextProp(p["이름"]),
+          status: getStatusProp(p["독서 상태"]),
+          rating: p["평점"] && p["평점"].type === "number" ? p["평점"].number : null,
+          pages: p["쪽수"] && p["쪽수"].type === "number" ? p["쪽수"].number : null,
+          period: getDateProp(p["읽은 기간"]),
+          genre: getSelectProp(p["장르"]),
+          author: getTextProp(p["저자"]),
+          publisher: getTextProp(p["출판사"]),
+          review: getTextProp(p["한줄평"]),
+          coverUrl: getCoverUrl(page)
+        };
+      });
+
+      renderBooks(books);
+      setStatus("", "");
+    } catch (err) {
+      console.error(err);
+      setStatus(`연동 실패: ${err.message} (프록시 URL을 확인하거나 다른 프록시를 시도해 보세요.)`, "error");
+    }
+  }
+
+  const settingsModal = document.getElementById("settingsModal");
+  const detailModal = document.getElementById("detailModal");
+
+  document.getElementById("settingsBtn").addEventListener("click", () => {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    document.getElementById("tokenInput").value = saved.token || "";
+    document.getElementById("dbIdInput").value = saved.dbId || "";
+    document.getElementById("proxyInput").value = saved.proxy || "https://corsproxy.io/?";
+    settingsModal.classList.add("open");
+  });
+
+  document.getElementById("closeSettings").addEventListener("click", () => settingsModal.classList.remove("open"));
+  document.getElementById("closeDetail").addEventListener("click", () => detailModal.classList.remove("open"));
+  settingsModal.addEventListener("click", e => { if (e.target === settingsModal) settingsModal.classList.remove("open"); });
+  detailModal.addEventListener("click", e => { if (e.target === detailModal) detailModal.classList.remove("open"); });
+
+  document.getElementById("saveBtn").addEventListener("click", () => {
+    const config = {
+      token: document.getElementById("tokenInput").value.trim(),
+      dbId: document.getElementById("dbIdInput").value.trim(),
+      proxy: document.getElementById("proxyInput").value.trim()
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    settingsModal.classList.remove("open");
+    fetchFromNotion(config);
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEY);
+    settingsModal.classList.remove("open");
+    setStatus("", "");
+    renderBooks(SAMPLE_BOOKS);
+  });
+
+  document.getElementById("refreshBtn").addEventListener("click", () => {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved && saved.token && saved.dbId) {
+      fetchFromNotion(saved);
+    } else {
+      renderBooks(SAMPLE_BOOKS);
+    }
+  });
+
+  const initialConfig = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+  if (initialConfig && initialConfig.token && initialConfig.dbId) {
+    fetchFromNotion(initialConfig);
+  } else {
+    renderBooks(SAMPLE_BOOKS);
+  }
+</script>
+</body>
+</html>
