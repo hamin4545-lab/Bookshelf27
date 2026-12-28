@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>shelf of years</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --bg-color: #ffffff;
+      --text-main: #111827;
+      --text-muted: #6b7280;
+      --shelf-line: #1f2937;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 책장 선반 스크롤바 숨기기 */
+    .shelf-scroll::-webkit-scrollbar {
+      height: 4px;
+    }
+    .shelf-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .shelf-scroll::-webkit-scrollbar-thumb {
+      background: #e5e7eb;
+      border-radius: 9999px;
+    }
+
+    /* 책등 (Spine) 기본 스타일 및 호버 애니메이션 */
+    .book-spine {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, z-index 0s;
+      transform-origin: bottom center;
+      position: relative;
+      cursor: pointer;
+      user-select: none;
+      box-shadow: inset -2px 0 3px rgba(0, 0, 0, 0.08), inset 1px 0 2px rgba(255, 255, 255, 0.25);
+    }
+
+    .book-spine:hover {
+      transform: translateY(-10px) scale(1.04);
+      z-index: 40;
+      box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.22), inset -2px 0 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .book-spine-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* 책등 텍스처 (미세한 종이 느낌) */
+    .spine-texture::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.16) 0%,
+        rgba(255, 255, 255, 0) 20%,
+        rgba(0, 0, 0, 0.06) 85%,
+        rgba(0, 0, 0, 0.18) 100%
+      );
+      pointer-events: none;
+    }
+
+    /* 모달 백드롭 */
+    .modal-backdrop {
+      background-color: rgba(17, 24, 39, 0.4);
+      backdrop-filter: blur(2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-white text-gray-900">
+  <!-- 메인 컨테이너 -->
+  <div class="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-10">
+    <!-- 상단 헤더 -->
+    <header class="flex items-center justify-between mb-10 sm:mb-12">
+      <div class="flex items-baseline gap-3">
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900">
+          shelf of years
+        </h1>
+        <span id="notion-status-badge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+          Notion 연결됨
+        </span>
+      </div>
+
+      <!-- 우측 상단 미니멀 액션 아이콘 버튼들 -->
+      <div class="flex items-center gap-1 sm:gap-1.5 border border-gray-200 rounded-lg p-1 bg-white shadow-sm">
+        <button
+          id="btn-open-add"
+          title="책 추가"
+          class="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors flex items-center gap-1 text-xs font-medium px-2"
+        >
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">책 추가</span>
+        </button>
+        <div class="w-px h-4 bg-gray-200"></div>
+        <button
+          id="btn-open-notion"
+          title="노션 연동 설정"
+          class="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors"
+        >
+          <i data-lucide="database" class="w-4 h-4"></i>
+        </button>
+        <button
+          id="btn-sync-notion"
+          title="노션 새로고침"
+          class="hidden p-1.5 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors"
+        >
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button
+          id="btn-reset-demo"
+          title="샘플 데이터 초기화"
+          class="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors"
+        >
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- 연도별 책장 섹션 렌더링 영역 -->
+    <main id="shelves-container" class="space-y-14 sm:space-y-16"></main>
+
+    <!-- 푸터 -->
+    <footer class="mt-16 pt-6 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-400 gap-2">
+      <p>책등 위에 마우스를 올리면 정보 미리보기, 클릭하면 수정 및 삭제가 가능합니다.</p>
+      <p>노션 임베드 최적화 · localStorage 자동 저장</p>
+    </footer>
+  </div>
+
+  <!-- 책 호버 툴팁 (Floating Tooltip) -->
+  <div
+    id="book-tooltip"
+    class="fixed z-50 pointer-events-none opacity-0 transition-opacity duration-150 bg-white/95 backdrop-blur-sm border border-gray-200 rounded-xl shadow-xl p-3 w-56 text-left"
+    style="top: 0; left: 0;"
+  >
+    <div class="flex items-start justify-between gap-2 mb-1">
+      <h4 id="tooltip-title" class="text-sm font-bold text-gray-900 leading-snug line-clamp-2"></h4>
+      <span id="tooltip-fav" class="hidden shrink-0 text-amber-500">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5 fill-amber-400"></i>
+      </span>
+    </div>
+    <p id="tooltip-author" class="text-xs text-gray-500 mb-2"></p>
+    <div class="flex items-center justify-between text-[11px] text-gray-600 pt-2 border-t border-gray-100">
+      <span id="tooltip-pages" class="font-medium"></span>
+      <span id="tooltip-rating" class="text-amber-500 tracking-tighter"></span>
+    </div>
+    <div class="flex items-center justify-between text-[11px] text-gray-400 mt-1">
+      <span id="tooltip-genre" class="bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded"></span>
+      <span id="tooltip-date"></span>
+    </div>
+  </div>
+
+  <!-- 알림 토스트 (alert 대체) -->
+  <div
+    id="toast"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] bg-gray-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-all duration-200"
+  ></div>
+
+  <!-- 모달 1: 책 추가 / 수정 -->
+  <div id="modal-book" class="fixed inset-0 z-50 hidden items-center justify-center modal-backdrop p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto border border-gray-100">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 sticky top-0 bg-white z-10">
+        <h3 id="modal-book-title" class="text-base font-bold text-gray-900">새 책 추가</h3>
+        <button data-close="modal-book" class="p-1 text-gray-400 hover:text-gray-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="form-book" class="p-5 space-y-4">
+        <input type="hidden" id="book-id" />
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1">제목 *</label>
+          <input
+            type="text"
+            id="book-title"
+            required
+            placeholder="예: 소년이 온다"
+            class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-400"
+          />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">저자</label>
+            <input
+              type="text"
+              id="book-author"
+              placeholder="예: 한강"
+              class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-400"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">분야</label>
+            <input
+              type="text"
+              id="book-genre"
+              placeholder="예: 현대소설"
+              list="genre-options"
+              class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-400"
+            />
+            <datalist id="genre-options">
+              <option value="현대소설"></option>
+              <option value="에세이"></option>
+              <option value="인문"></option>
+              <option value="사회/과학"></option>
+              <option value="시집"></option>
+              <option value="자기계발"></option>
+              <option value="SF/판타지"></option>
+            </datalist>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">완독일 *</label>
+            <input
+              type="date"
+              id="book-date"
+              required
+              class="w-full px-2.5 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-400"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">페이지 수 *</label>
+            <input
+              type="number"
+              id="book-pages"
+              min="10"
+              max="2000"
+              required
+              value="280"
+              class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-400"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">별점</label>
+            <select
+              id="book-rating"
+              class="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-400"
+            >
+              <option value="5">★★★★★ (5)</option>
+              <option value="4" selected>★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">책등 색상</label>
+            <div class="flex items-center gap-2">
+              <input
+                type="color"
+                id="book-color"
+                value="#3b82f6"
+                class="w-9 h-9 p-0.5 border border-gray-200 rounded-lg cursor-pointer"
+              />
+              <span class="text-xs text-gray-400">이미지 없을 때 적용</span>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 cursor-pointer select-none py-2">
+            <input type="checkbox" id="book-fav" class="w-4 h-4 accent-gray-900 rounded" />
+            <span class="text-xs font-semibold text-gray-700">인생작으로 표시</span>
+          </label>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1">책등 이미지 URL (선택)</label>
+          <input
+            type="url"
+            id="book-image"
+            placeholder="https://... (세로 비율 책등 이미지)"
+            class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-400"
+          />
+        </div>
+        <div class="flex items-center justify-between pt-3 border-t border-gray-100">
+          <button
+            type="button"
+            id="btn-delete-book"
+            class="hidden text-xs font-semibold text-rose-600 hover:bg-rose-50 px-3 py-2 rounded-lg transition-colors"
+          >
+            삭제하기
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              data-close="modal-book"
+              class="text-xs font-semibold text-gray-600 hover:bg-gray-100 px-3.5 py-2 rounded-lg transition-colors"
+            >
+              취소
+            </button>
+            <button
+              type="submit"
+              class="text-xs font-semibold text-white bg-gray-900 hover:bg-gray-800 px-4 py-2 rounded-lg transition-colors"
+            >
+              저장하기
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 모달 2: 노션 연동 설정 -->
+  <div id="modal-notion" class="fixed inset-0 z-50 hidden items-center justify-center modal-backdrop p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto border border-gray-100">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 sticky top-0 bg-white z-10">
+        <div class="flex items-center gap-2">
+          <i data-lucide="database" class="w-4 h-4 text-gray-700"></i>
+          <h3 class="text-base font-bold text-gray-900">노션 데이터베이스 연동</h3>
+        </div>
+        <button data-close="modal-notion" class="p-1 text-gray-400 hover:text-gray-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="bg-gray-50 border border-gray-200 rounded-xl p-3.5 text-xs text-gray-600 leading-relaxed space-y-1.5">
+          <p class="font-bold text-gray-800">📌 노션 데이터베이스 속성 매핑 안내</p>
+          <p>아래 이름(대소문자 무관)과 타입으로 속성을 만들어 주세요:</p>
+          <ul class="list-disc pl-4 space-y-0.5 text-[11px]">
+            <li><strong>제목</strong> (제목/Title) · <strong>저자</strong> (텍스트)</li>
+            <li><strong>책등이미지</strong> (파일과 미디어 또는 URL)</li>
+            <li><strong>완독일</strong> (날짜) · <strong>페이지수</strong> (숫자)</li>
+            <li><strong>분야</strong> (선택/Select) · <strong>별점</strong> (숫자 또는 선택)</li>
+            <li><strong>인생작</strong> (체크박스)</li>
+          </ul>
+          <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/60 rounded-lg px-2.5 py-1.5 mt-2">
+            브라우저 보안 정책(CORS) 때문에 노션 API 직접 호출 시 <strong>CORS 프록시 URL</strong> 또는 본인의 <strong>Serverless Endpoint</strong>(Cloudflare Worker, Vercel 등)를 함께 입력해야 합니다.
+          </p>
+        </div>
+
+        <form id="form-notion" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">Notion Integration Token</label>
+            <input
+              type="password"
+              id="notion-token"
+              placeholder="ntn_... 또는 secret_..."
+              class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">Database ID</label>
+            <input
+              type="text"
+              id="notion-db-id"
+              placeholder="32자리 데이터베이스 ID"
+              class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">CORS 프록시 / 엔드포인트 URL</label>
+            <input
+              type="url"
+              id="notion-proxy"
+              placeholder="예: https://corsproxy.io/?url="
+              class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+            />
+          </div>
+          <div class="flex items-center justify-between pt-3 border-t border-gray-100">
+            <button
+              type="button"
+              id="btn-disconnect-notion"
+              class="text-xs font-semibold text-gray-500 hover:text-rose-600 px-2 py-2"
+            >
+              연동 해제
+            </button>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                data-close="modal-notion"
+                class="text-xs font-semibold text-gray-600 hover:bg-gray-100 px-3.5 py-2 rounded-lg"
+              >
+                닫기
+              </button>
+              <button
+                type="submit"
+                class="text-xs font-semibold text-white bg-gray-900 hover:bg-gray-800 px-4 py-2 rounded-lg"
+              >
+                불러오기 및 저장
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 3: 연도별 독서 회고 -->
+  <div id="modal-retro" class="fixed inset-0 z-50 hidden items-center justify-center modal-backdrop p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-gray-100 overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+        <div class="flex items-center gap-2">
+          <i data-lucide="book-open" class="w-4 h-4 text-gray-700"></i>
+          <h3 id="retro-title" class="text-base font-bold text-gray-900">2026 독서 회고</h3>
+        </div>
+        <button data-close="modal-retro" class="p-1 text-gray-400 hover:text-gray-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="retro-body" class="p-5 space-y-4"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_BOOKS_KEY = 'shelf_of_years_books_v1';
+    const STORAGE_NOTION_KEY = 'shelf_of_years_notion_v1';
+
+    // 감성적인 파스텔 / 빈티지 / 모던 책등 팔레트
+    const SPINE_COLORS = [
+      '#2c3e50', '#34495e', '#1f2937', '#8c3b3b', '#c0392b',
+      '#e74c3c', '#d35400', '#e67e22', '#f39c12', '#f1c40f',
+      '#27ae60', '#16a085', '#1abc9c', '#2980b9', '#3b82f6',
+      '#6366f1', '#8e44ad', '#f472b6', '#fda4af', '#fbcfe8',
+      '#e2e8f0', '#f8fafc', '#fef3c7', '#dcfce7', '#e0f2fe',
+      '#f3e8ff', '#ffe4e6', '#d6d3d1', '#a8a29e', '#57534e',
+      '#4d7c0f', '#0f766e', '#0369a1', '#4338ca', '#7e22ce',
+      '#be123c', '#b45309', '#f5f5f4', '#cbd5e1', '#94a3b8'
+    ];
+
+    // 배경 색상에 따른 글자색(밝기) 자동 계산
+    function getContrastText(hex) {
+      if (!hex || hex.length < 4) return '#111827';
+      const clean = hex.replace('#', '');
+      const r = parseInt(clean.substring(0, 2), 16) || 200;
+      const g = parseInt(clean.substring(2, 4), 16) || 200;
+      const b = parseInt(clean.substring(4, 6), 16) || 200;
+      const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return luminance > 0.62 ? '#1f2937' : '#ffffff';
+    }
+
+    // 풍성한 2026 / 2025 기본 샘플 데이터 생성
+    function createSampleBooks() {
+      const data2026 = [
+        ['작별하지 않는다', '한강', 332, '현대소설', 5, true, '2026-01-05'],
+        ['소년이 온다', '한강', 216, '현대소설', 5, true, '2026-01-12'],
+        ['채식주의자', '한강', 248, '현대소설', 4, false, '2026-01-20'],
+        ['모순', '양귀자', 308, '현대소설', 5, false, '2026-02-02'],
+        ['급류', '정대건', 316, '현대소설', 4, false, '2026-02-14'],
+        ['불편한 편의점', '김호연', 268, '현대소설', 4, false, '2026-02-28'],
+        ['구의 증명', '최진영', 180, '현대소설', 4, false, '2026-03-04'],
+        ['다정한 것이 살아남는다', '브라이언 헤어', 392, '사회/과학', 4, false, '2026-03-19'],
+        ['물고기는 존재하지 않는다', '룰루 밀러', 304, '사회/과학', 5, false, '2026-04-03'],
+        ['도둑맞은 집중력', '요한 하리', 448, '인문', 4, false, '2026-04-18'],
+        ['빛의 과거', '은희경', 312, '현대소설', 4, false, '2026-05-01'],
+        ['BRIGHT', '정세랑', 224, 'SF/판타지', 4, false, '2026-05-11'],
+        ['지구에서 한아뿐', '정세랑', 264, 'SF/판타지', 4, false, '2026-05-23'],
+        ['시선으로부터,', '정세랑', 340, '현대소설', 4, false, '2026-06-05'],
+        ['여름의 빌라', '백수린', 284, '현대소설', 4, false, '2026-06-15'],
+        ['파친코 1', '이민진', 412, '현대소설', 5, false, '2026-07-02'],
+        ['파친코 2', '이민진', 428, '현대소설', 5, false, '2026-07-08'],
+        ['밝은 밤', '최은영', 352, '현대소설', 5, false, '2026-07-12'],
+        ['내게 무해한 사람', '최은영', 292, '현대소설', 4, false, '2026-07-15'],
+        ['쇼코의 미소', '최은영', 296, '현대소설', 4, false, '2026-07-18'],
+        ['우리가 빛의 속도로 갈 수 없다면', '김초엽', 330, 'SF/판타지', 5, false, '2026-07-22'],
+        ['지구 끝의 온실', '김초엽', 392, 'SF/판타지', 4, false, '2026-07-26'],
+        ['이처럼 사소한 것들', '클레어 키건', 136, '현대소설', 5, false, '2026-07-29'],
+        ['맡겨진 소녀', '클레어 키건', 132, '현대소설', 4, false, '2026-07-31'],
+        ['싯다르타', '헤르만 헤세', 236, '인문', 4, false, '2026-08-05'],
+        ['데미안', '헤르만 헤세', 252, '현대소설', 4, false, '2026-08-14'],
+        ['이방인', '알베르 카뮈', 184, '현대소설', 4, false, '2026-08-22'],
+        ['페스트', '알베르 카뮈', 420, '현대소설', 4, false, '2026-09-03'],
+        ['아주 작은 습관의 힘', '제임스 클리어', 360, '자기계발', 4, false, '2026-09-18'],
+        ['아몬드', '손원평', 264, '현대소설', 4, false, '2026-10-01'],
+        ['서른의 반격', '손원평', 368, '현대소설', 3, false, '2026-10-12'],
+        ['단 한 사람', '최진영', 280, '현대소설', 4, false, '2026-10-25'],
+        ['마음의 기술', '에픽테토스', 220, '인문', 4, false, '2026-11-04'],
+        ['겨울을 지나온 마음', '김연수', 244, '에세이', 4, false, '2026-11-16'],
+        ['파도가 바다의 일이라면', '김연수', 288, '현대소설', 4, false, '2026-11-28'],
+        ['너의 췌장을 먹고 싶어', '스미노 요루', 276, '현대소설', 4, false, '2026-12-05'],
+        ['가벼운 고백', '김애란', 210, '에세이', 4, false, '2026-12-11'],
+        ['두근두근 내 인생', '김애란', 324, '현대소설', 4, false, '2026-12-18'],
+        ['바깥은 여름', '김애란', 272, '현대소설', 5, false, '2026-12-23']
+      ];
+
+      const data2025 = [
+        ['코스모스', '칼 세이건', 712, '사회/과학', 5, true, '2025-01-10'],
+        ['사피엔스', '유발 하라리', 636, '인문', 4, false, '2025-01-24'],
+        ['총, 균, 쇠', '재레드 다이아몬드', 752, '인문', 4, false, '2025-02-02'],
+        ['이기적 유전자', '리처드 도킨스', 632, '사회/과학', 4, false, '2025-02-08'],
+        ['연금술사', '파울로 코엘료', 276, '현대소설', 4, false, '2025-02-11'],
+        ['인간 실격', '다자이 오사무', 196, '현대소설', 4, false, '2025-02-15'],
+        ['노르웨이의 숲', '무라카미 하루키', 528, '현대소설', 4, false, '2025-02-19'],
+        ['해변의 카프카', '무라카미 하루키', 620, '현대소설', 4, false, '2025-02-23'],
+        ['언어의 온도', '이기주', 308, '에세이', 3, false, '2025-02-26'],
+        ['죽고 싶지만 떡볶이는 먹고 싶어', '백세희', 208, '에세이', 4, false, '2025-03-04'],
+        ['미움받을 용기', '기시미 이치로', 336, '인문', 4, false, '2025-03-12'],
+        ['역행자', '자청', 352, '자기계발', 3, false, '2025-03-21'],
+        ['달러구트 꿈 백화점', '이미예', 300, 'SF/판타지', 4, false, '2025-04-02'],
+        ['천 개의 파랑', '천선란', 376, 'SF/판타지', 5, true, '2025-04-14'],
+        ['나미야 잡화점의 기적', '히가시노 게이고', 456, '현대소설', 4, false, '2025-04-28'],
+        ['용의자 X의 헌신', '히가시노 게이고', 440, '현대소설', 5, false, '2025-05-09'],
+        ['기린의 날개', '히가시노 게이고', 416, '현대소설', 4, false, '2025-05-22'],
+        ['프로젝트 헤일메리', '앤디 위어', 612, 'SF/판타지', 5, true, '2025-06-05'],
+        ['마션', '앤디 위어', 536, 'SF/판타지', 4, false, '2025-06-19'],
+        ['오만과 편견', '제인 오스틴', 488, '현대소설', 4, false, '2025-07-04'],
+        ['위대한 개츠비', '스콧 피츠제럴드', 260, '현대소설', 4, false, '2025-07-17'],
+        ['동물농장', '조지 오웰', 176, '현대소설', 5, false, '2025-07-29'],
+        ['1984', '조지 오웰', 448, '현대소설', 5, false, '2025-08-11'],
+        ['멋진 신세계', '올더스 헉슬리', 368, 'SF/판타지', 4, false, '2025-08-25'],
+        ['달과 6펜스', '서머싯 몸', 360, '현대소설', 4, false, '2025-09-06'],
+        ['어린 왕자', '생텍쥐페리', 136, '현대소설', 5, false, '2025-09-18'],
+        ['수레바퀴 아래서', '헤르만 헤세', 240, '현대소설', 4, false, '2025-09-29'],
+        ['꽃을 보듯 너를 본다', '나태주', 148, '시집', 4, false, '2025-10-08'],
+        ['서랍에 저녁을 넣어 두었다', '한강', 172, '시집', 5, false, '2025-10-16'],
+        ['운명이다', '노무현', 364, '에세이', 4, false, '2025-10-27'],
+        ['여행의 이유', '김영하', 216, '에세이', 4, false, '2025-11-05'],
+        ['살인자의 기억법', '김영하', 192, '현대소설', 4, false, '2025-11-12'],
+        ['작별인사', '김영하', 304, '현대소설', 4, false, '2025-11-20'],
+        ['긴긴밤', '루리', 144, '현대소설', 5, false, '2025-11-28'],
+        ['메리골드 마음 세탁소', '윤정은', 272, '현대소설', 3, false, '2025-12-06'],
+        ['세이노의 가르침', '세이노', 736, '자기계발', 4, false, '2025-12-19'],
+        ['흰', '한강', 132, '현대소설', 5, false, '2025-12-27'],
+        ['희랍어 시간', '한강', 212, '현대소설', 4, false, '2025-12-29']
+      ];
+
+      const mapBook = (arr, idx, yearPrefix) => ({
+        id: `${yearPrefix}-${idx}`,
+        title: arr[0],
+        author: arr[1],
+        pages: arr[2],
+        genre: arr[3],
+        rating: arr[4],
+        favorite: arr[5],
+        date: arr[6],
+        color: SPINE_COLORS[(idx * 7 + (yearPrefix === '2026' ? 3 : 11)) % SPINE_COLORS.length],
+        image: ''
+      });
+
+      return [
+        ...data2026.map((b, i) => mapBook(b, i, '2026')),
+        ...data2025.map((b, i) => mapBook(b, i, '2025'))
+      ];
+    }
+
+    // 앱 상태
+    let books = [];
+    let notionConfig = null;
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_BOOKS_KEY);
+        books = saved ? JSON.parse(saved) : createSampleBooks();
+        if (!Array.isArray(books) || books.length === 0) {
+          books = createSampleBooks();
+        }
+      } catch (e) {
+        books = createSampleBooks();
+      }
+
+      try {
+        const savedNotion = localStorage.getItem(STORAGE_NOTION_KEY);
+        notionConfig = savedNotion ? JSON.parse(savedNotion) : null;
+      } catch (e) {
+        notionConfig = null;
+      }
+
+      updateNotionUI();
+    }
+
+    function saveBooks() {
+      try {
+        localStorage.setItem(STORAGE_BOOKS_KEY, JSON.stringify(books));
+      } catch (e) {
+        console.warn('localStorage 저장 실패:', e);
+      }
+    }
+
+    function updateNotionUI() {
+      const badge = document.getElementById('notion-status-badge');
+      const syncBtn = document.getElementById('btn-sync-notion');
+      if (notionConfig && notionConfig.token && notionConfig.dbId) {
+        badge.classList.remove('hidden');
+        syncBtn.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+        syncBtn.classList.add('hidden');
+      }
+    }
+
+    // 토스트 알림
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'pointer-events-none');
+      el.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', 'pointer-events-none');
+        el.classList.remove('opacity-100');
+      }, 2400);
+    }
+
+    // 연도별 통계 계산
+    function calcStats(yearBooks) {
+      const count = yearBooks.length;
+      const totalPages = yearBooks.reduce((sum, b) => sum + (Number(b.pages) || 0), 0);
+      const favCount = yearBooks.filter(b => b.favorite).length;
+      const fiveStarCount = yearBooks.filter(b => Number(b.rating) === 5).length;
+
+      const monthMap = {};
+      const genreMap = {};
+
+      yearBooks.forEach(b => {
+        if (b.date && b.date.includes('-')) {
+          const m = parseInt(b.date.split('-')[1], 10);
+          if (!isNaN(m)) monthMap[m] = (monthMap[m] || 0) + 1;
+        }
+        const g = (b.genre || '기타').trim();
+        genreMap[g] = (genreMap[g] || 0) + 1;
+      });
+
+      let topMonth = '-';
+      let topMonthCount = 0;
+      Object.entries(monthMap).forEach(([m, c]) => {
+        if (c > topMonthCount) {
+          topMonthCount = c;
+          topMonth = `${m}월`;
+        }
+      });
+
+      let topGenre = '-';
+      let topGenreCount = 0;
+      Object.entries(genreMap).forEach(([g, c]) => {
+        if (c > topGenreCount) {
+          topGenreCount = c;
+          topGenre = g;
+        }
+      });
+
+      return {
+        count,
+        totalPages,
+        favCount,
+        fiveStarCount,
+        topMonth,
+        topMonthCount,
+        topGenre,
+        topGenreCount,
+        genreMap,
+        monthMap
+      };
+    }
+
+    // 페이지 수에 비례한 책등 너비 계산 (14px ~ 36px)
+    function getSpineWidth(pages) {
+      const p = Number(pages) || 250;
+      const w = Math.round(11 + Math.min(p, 800) * 0.03);
+      return Math.max(13, Math.min(34, w));
+    }
+
+    // 책 ID 기반의 일관된 높이 (136px ~ 162px)
+    function getSpineHeight(id, pages) {
+      let hash = 0;
+      const str = String(id || '') + String(pages || '');
+      for (let i = 0; i < str.length; i++) {
+        hash = (hash * 31 + str.charCodeAt(i)) % 1000;
+      }
+      return 136 + (hash % 28);
+    }
+
+    // 메인 책장 렌더링
+    function renderShelves() {
+      const container = document.getElementById('shelves-container');
+      container.innerHTML = '';
+
+      // 연도별 그룹핑
+      const byYear = {};
+      books.forEach(b => {
+        const year = (b.date && b.date.slice(0, 4)) || '기타';
+        if (!byYear[year]) byYear[year] = [];
+        byYear[year].push(b);
+      });
+
+      const years = Object.keys(byYear).sort((a, b) => b.localeCompare(a));
+
+      if (years.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-20 border border-dashed border-gray-200 rounded-2xl">
+            <p class="text-sm text-gray-500 mb-3">아직 책장에 꽂힌 책이 없습니다.</p>
+            <button onclick="openAddBookModal()" class="text-xs font-semibold bg-gray-900 text-white px-4 py-2 rounded-lg">첫 책 추가하기</button>
+          </div>
+        `;
+        return;
+      }
+
+      years.forEach(year => {
+        const yearBooks = byYear[year].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        const stats = calcStats(yearBooks);
+
+        const section = document.createElement('section');
+        section.className = 'w-full';
+
+        // 연도 제목
+        const heading = document.createElement('h2');
+        heading.className = 'text-xl sm:text-2xl font-bold tracking-tight text-gray-900 mb-3';
+        heading.textContent = year;
+        section.appendChild(heading);
+
+        // 책장 선반 (flex, 바닥 정렬)
+        const shelfWrap = document.createElement('div');
+        shelfWrap.className = 'shelf-scroll overflow-x-auto pt-4 pb-0';
+
+        const shelf = document.createElement('div');
+        shelf.className = 'flex items-end gap-[2px] min-w-max border-b-[1.5px] border-gray-800 px-0.5';
+
+        yearBooks.forEach(book => {
+          const width = getSpineWidth(book.pages);
+          const height = getSpineHeight(book.id, book.pages);
+          const bgColor = book.color || '#334155';
+          const textColor = getContrastText(bgColor);
+
+          const spine = document.createElement('div');
+          spine.className = 'book-spine spine-texture rounded-t-[2px] overflow-hidden shrink-0 flex items-center justify-center';
+          spine.style.width = `${width}px`;
+          spine.style.height = `${height}px`;
+          spine.style.backgroundColor = bgColor;
+          spine.style.color = textColor;
+
+          if (book.image) {
+            const img = document.createElement('img');
+            img.src = book.image;
+            img.alt = book.title;
+            img.className = 'book-spine-img';
+            img.onerror = () => {
+              img.remove();
+              spine.innerHTML = `<span class="text-[10px] font-medium leading-none tracking-tight px-0.5 py-2 truncate max-h-full opacity-90">${escapeHtml(book.title)}</span>`;
+            };
+            spine.appendChild(img);
+          } else {
+            const titleSpan = document.createElement('span');
+            titleSpan.className = 'text-[9.5px] sm:text-[10px] font-medium leading-none tracking-tight py-2 truncate max-h-[92%] opacity-90';
+            titleSpan.textContent = book.title;
+            spine.appendChild(titleSpan);
+          }
+
+          // 이벤트: 호버 툴팁 & 클릭 수정
+          spine.addEventListener('mouseenter', (e) => showTooltip(e, book));
+          spine.addEventListener('mousemove', (e) => moveTooltip(e));
+          spine.addEventListener('mouseleave', hideTooltip);
+          spine.addEventListener('click', () => openEditBookModal(book));
+
+          shelf.appendChild(spine);
+        });
+
+        shelfWrap.appendChild(shelf);
+        section.appendChild(shelfWrap);
+
+        // 하단 요약 통계 바
+        const statBar = document.createElement('div');
+        statBar.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 text-xs text-gray-500';
+        statBar.innerHTML = `
+          <div class="flex items-baseline gap-1">
+            <span class="text-lg font-extrabold text-gray-900 tracking-tight">${stats.count}</span>
+            <span class="text-xs font-medium text-gray-600">권</span>
+            <button
+              type="button"
+              class="ml-1.5 text-gray-300 hover:text-gray-700 transition-colors text-xs"
+              title="${year}년에 책 추가"
+              data-add-year="${year}"
+            >+</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px] sm:text-xs">
+            <span>페이지 <strong class="text-gray-800 font-semibold">${stats.totalPages.toLocaleString()}p</strong></span>
+            <span>많이 읽은 달 <strong class="text-gray-800 font-semibold">${stats.topMonth}</strong> · ${stats.topMonthCount}권</span>
+            <span class="flex items-center gap-1">
+              가장 많이 읽은 분야
+              <span class="bg-gray-100 text-gray-700 font-semibold px-1.5 py-0.5 rounded">${escapeHtml(stats.topGenre)}</span>
+              · ${stats.topGenreCount}권
+            </span>
+            <span>인생작 <strong class="text-gray-800 font-semibold">${stats.favCount}권</strong></span>
+            <span>별점 5점 <strong class="text-gray-800 font-semibold">${stats.fiveStarCount}권</strong></span>
+            <button
+              type="button"
+              data-retro-year="${year}"
+              class="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900 font-medium transition-colors"
+            >
+              <i data-lucide="mail" class="w-3.5 h-3.5"></i>
+              <span>독서 회고</span>
+            </button>
+          </div>
+        `;
+
+        // 통계 바 내 버튼 이벤트 연결
+        statBar.querySelector(`[data-add-year="${year}"]`).addEventListener('click', () => {
+          openAddBookModal(year);
+        });
+        statBar.querySelector(`[data-retro-year="${year}"]`).addEventListener('click', () => {
+          openRetroModal(year, stats, yearBooks);
+        });
+
+        section.appendChild(statBar);
+        container.appendChild(section);
+      });
+
+      lucide.createIcons();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 툴팁 제어
+    const tooltip = document.getElementById('book-tooltip');
+    function showTooltip(e, book) {
+      document.getElementById('tooltip-title').textContent = book.title;
+      document.getElementById('tooltip-author').textContent = book.author || '저자 미상';
+      document.getElementById('tooltip-pages').textContent = `${book.pages || 0}p`;
+      const ratingNum = Number(book.rating) || 0;
+      document.getElementById('tooltip-rating').textContent = '★'.repeat(ratingNum) + '☆'.repeat(Math.max(0, 5 - ratingNum));
+      document.getElementById('tooltip-genre').textContent = book.genre || '기타';
+      document.getElementById('tooltip-date').textContent = book.date || '';
+
+      const favEl = document.getElementById('tooltip-fav');
+      if (book.favorite) favEl.classList.remove('hidden');
+      else favEl.classList.add('hidden');
+
+      tooltip.classList.remove('opacity-0');
+      tooltip.classList.add('opacity-100');
+      moveTooltip(e);
+    }
+
+    function moveTooltip(e) {
+      const padding = 14;
+      let x = e.clientX + padding;
+      let y = e.clientY - 110;
+      if (x + 230 > window.innerWidth) x = e.clientX - 236;
+      if (y < 10) y = e.clientY + 20;
+      tooltip.style.left = `${x}px`;
+      tooltip.style.top = `${y}px`;
+    }
+
+    function hideTooltip() {
+      tooltip.classList.remove('opacity-100');
+      tooltip.classList.add('opacity-0');
+    }
+
+    // 모달 열기/닫기 유틸
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
+    });
+
+    // 책 추가 모달
+    function openAddBookModal(defaultYear) {
+      document.getElementById('modal-book-title').textContent = '새 책 추가';
+      document.getElementById('form-book').reset();
+      document.getElementById('book-id').value = '';
+      const today = new Date();
+      const y = defaultYear || today.getFullYear();
+      const m = String(today.getMonth() + 1).padStart(2, '0');
+      const d = String(today.getDate()).padStart(2, '0');
+      document.getElementById('book-date').value = `${y}-${m}-${d}`;
+      document.getElementById('book-color').value = SPINE_COLORS[Math.floor(Math.random() * SPINE_COLORS.length)];
+      document.getElementById('btn-delete-book').classList.add('hidden');
+      openModal('modal-book');
+    }
+
+    // 책 수정 모달
+    function openEditBookModal(book) {
+      document.getElementById('modal-book-title').textContent = '책 정보 수정';
+      document.getElementById('book-id').value = book.id;
+      document.getElementById('book-title').value = book.title || '';
+      document.getElementById('book-author').value = book.author || '';
+      document.getElementById('book-genre').value = book.genre || '';
+      document.getElementById('book-date').value = book.date || '';
+      document.getElementById('book-pages').value = book.pages || 200;
+      document.getElementById('book-rating').value = String(book.rating || 4);
+      document.getElementById('book-color').value = book.color || '#334155';
+      document.getElementById('book-fav').checked = Boolean(book.favorite);
+      document.getElementById('book-image').value = book.image || '';
+      document.getElementById('btn-delete-book').classList.remove('hidden');
+      openModal('modal-book');
+    }
+
+    // 책 저장
+    document.getElementById('form-book').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('book-id').value;
+      const newBook = {
+        id: id || `custom-${Date.now()}`,
+        title: document.getElementById('book-title').value.trim(),
+        author: document.getElementById('book-author').value.trim(),
+        genre: document.getElementById('book-genre').value.trim() || '기타',
+        date: document.getElementById('book-date').value,
+        pages: Number(document.getElementById('book-pages').value) || 200,
+        rating: Number(document.getElementById('book-rating').value) || 4,
+        color: document.getElementById('book-color').value,
+        favorite: document.getElementById('book-fav').checked,
+        image: document.getElementById('book-image').value.trim()
+      };
+
+      if (id) {
+        books = books.map(b => (b.id === id ? newBook : b));
+        showToast('책 정보가 수정되었습니다.');
+      } else {
+        books.push(newBook);
+        showToast('새 책이 책장에 꽂혔습니다.');
+      }
+
+      saveBooks();
+      renderShelves();
+      closeModal('modal-book');
+    });
+
+    // 책 삭제
+    document.getElementById('btn-delete-book').addEventListener('click', () => {
+      const id = document.getElementById('book-id').value;
+      if (!id) return;
+      books = books.filter(b => b.id !== id);
+      saveBooks();
+      renderShelves();
+      closeModal('modal-book');
+      showToast('책이 삭제되었습니다.');
+    });
+
+    // 연도별 독서 회고 모달
+    function openRetroModal(year, stats, yearBooks) {
+      document.getElementById('retro-title').textContent = `${year} 독서 회고`;
+      const favBooks = yearBooks.filter(b => b.favorite);
+      const topGenres = Object.entries(stats.genreMap).sort((a, b) => b[1] - a[1]).slice(0, 4);
+
+      const body = document.getElementById('retro-body');
+      body.innerHTML = `
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-gray-50 rounded-xl p-3.5 border border-gray-100">
+            <p class="text-[11px] text-gray-500">총 완독</p>
+            <p class="text-xl font-extrabold text-gray-900 mt-0.5">${stats.count}권</p>
+          </div>
+          <div class="bg-gray-50 rounded-xl p-3.5 border border-gray-100">
+            <p class="text-[11px] text-gray-500">읽은 페이지</p>
+            <p class="text-xl font-extrabold text-gray-900 mt-0.5">${stats.totalPages.toLocaleString()}p</p>
+          </div>
+          <div class="bg-gray-50 rounded-xl p-3.5 border border-gray-100">
+            <p class="text-[11px] text-gray-500">가장 많이 읽은 달</p>
+            <p class="text-base font-bold text-gray-900 mt-0.5">${stats.topMonth} <span class="text-xs font-normal text-gray-500">(${stats.topMonthCount}권)</span></p>
+          </div>
+          <div class="bg-gray-50 rounded-xl p-3.5 border border-gray-100">
+            <p class="text-[11px] text-gray-500">별점 5점</p>
+            <p class="text-base font-bold text-gray-900 mt-0.5">${stats.fiveStarCount}권</p>
+          </div>
+        </div>
+
+        <div>
+          <p class="text-xs font-bold text-gray-700 mb-2">분야별 분포</p>
+          <div class="space-y-1.5">
+            ${topGenres.map(([g, c]) => {
+              const pct = Math.round((c / Math.max(stats.count, 1)) * 100);
+              return `
+                <div class="flex items-center gap-2 text-xs">
+                  <span class="w-16 truncate text-gray-600">${escapeHtml(g)}</span>
+                  <div class="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                    <div class="h-full bg-gray-800 rounded-full" style="width:${pct}%"></div>
+                  </div>
+                  <span class="w-8 text-right text-gray-500 font-medium">${c}권</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div>
+          <p class="text-xs font-bold text-gray-700 mb-2">올해의 인생작</p>
+          ${favBooks.length > 0
+            ? `<div class="flex flex-wrap gap-1.5">${favBooks.map(b => `<span class="text-xs bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full font-medium">✨ ${escapeHtml(b.title)}</span>`).join('')}</div>`
+            : `<p class="text-xs text-gray-400">아직 표시된 인생작이 없습니다.</p>`
+          }
+        </div>
+      `;
+      openModal('modal-retro');
+    }
+
+    // 노션 API 데이터 가져오기
+    async function fetchFromNotion(config) {
+      const targetUrl = `https://api.notion.com/v1/databases/${config.dbId}/query`;
+      const finalUrl = config.proxy ? `${config.proxy}${encodeURIComponent(targetUrl)}` : targetUrl;
+
+      const res = await fetch(finalUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${config.token}`,
+          'Notion-Version': '2022-06-28',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ page_size: 100 })
+      });
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      if (!data.results) return [];
+
+      return data.results.map((page, idx) => {
+        const props = page.properties || {};
+        const getProp = (names) => {
+          for (const key of Object.keys(props)) {
+            if (names.includes(key.replace(/\s+/g, '').toLowerCase())) return props[key];
+          }
+          return null;
+        };
+
+        const titleProp = getProp(['제목', 'title', '이름', 'name']);
+        const title = titleProp?.title?.[0]?.plain_text || '제목 없음';
+
+        const authorProp = getProp(['저자', 'author', '작가']);
+        const author = authorProp?.rich_text?.[0]?.plain_text || '';
+
+        const pagesProp = getProp(['페이지수', '페이지', 'pages']);
+        const pages = pagesProp?.number || 250;
+
+        const genreProp = getProp(['분야', '장르', 'genre', 'category']);
+        const genre = genreProp?.select?.name || genreProp?.multi_select?.[0]?.name || '기타';
+
+        const dateProp = getProp(['완독일', '날짜', 'date']);
+        const date = dateProp?.date?.start || new Date().toISOString().slice(0, 10);
+
+        const ratingProp = getProp(['별점', 'rating', '평점']);
+        const rating = ratingProp?.number ?? (parseInt(ratingProp?.select?.name, 10) || 4);
+
+        const favProp = getProp(['인생작', 'favorite', 'fav']);
+        const favorite = Boolean(favProp?.checkbox);
+
+        const imgProp = getProp(['책등이미지', '이미지', '표지', 'image', 'spine']);
+        let image = '';
+        if (imgProp?.files?.[0]) {
+          image = imgProp.files[0].file?.url || imgProp.files[0].external?.url || '';
+        } else if (imgProp?.url) {
+          image = imgProp.url;
+        }
+
+        return {
+          id: page.id,
+          title,
+          author,
+          pages,
+          genre,
+          date,
+          rating,
+          favorite,
+          image,
+          color: SPINE_COLORS[idx % SPINE_COLORS.length]
+        };
+      });
+    }
+
+    // 노션 모달 이벤트
+    document.getElementById('btn-open-add').addEventListener('click', () => openAddBookModal());
+    document.getElementById('btn-open-notion').addEventListener('click', () => {
+      if (notionConfig) {
+        document.getElementById('notion-token').value = notionConfig.token || '';
+        document.getElementById('notion-db-id').value = notionConfig.dbId || '';
+        document.getElementById('notion-proxy').value = notionConfig.proxy || '';
+      }
+      openModal('modal-notion');
+    });
+
+    document.getElementById('form-notion').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = document.getElementById('notion-token').value.trim();
+      const dbId = document.getElementById('notion-db-id').value.trim().replace(/-/g, '');
+      const proxy = document.getElementById('notion-proxy').value.trim();
+
+      if (!token || !dbId) {
+        showToast('Token과 Database ID를 모두 입력해 주세요.');
+        return;
+      }
+
+      const cfg = { token, dbId, proxy };
+      showToast('노션에서 데이터를 불러오는 중...');
+      try {
+        const fetched = await fetchFromNotion(cfg);
+        if (fetched.length > 0) {
+          notionConfig = cfg;
+          localStorage.setItem(STORAGE_NOTION_KEY, JSON.stringify(cfg));
+          books = fetched;
+          saveBooks();
+          updateNotionUI();
+          renderShelves();
+          closeModal('modal-notion');
+          showToast(`노션에서 ${fetched.length}권의 책을 불러왔습니다!`);
+        } else {
+          showToast('불러온 책 데이터가 없습니다.');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('연동 실패: Token, DB ID 또는 CORS 프록시를 확인해 주세요.');
+      }
+    });
+
+    document.getElementById('btn-disconnect-notion').addEventListener('click', () => {
+      notionConfig = null;
+      localStorage.removeItem(STORAGE_NOTION_KEY);
+      updateNotionUI();
+      closeModal('modal-notion');
+      showToast('노션 연동이 해제되었습니다.');
+    });
+
+    document.getElementById('btn-sync-notion').addEventListener('click', async () => {
+      if (!notionConfig) return;
+      showToast('노션 새로고침 중...');
+      try {
+        const fetched = await fetchFromNotion(notionConfig);
+        if (fetched.length > 0) {
+          books = fetched;
+          saveBooks();
+          renderShelves();
+          showToast(`${fetched.length}권 동기화 완료!`);
+        }
+      } catch (err) {
+        showToast('동기화에 실패했습니다.');
+      }
+    });
+
+    document.getElementById('btn-reset-demo').addEventListener('click', () => {
+      books = createSampleBooks();
+      saveBooks();
+      renderShelves();
+      showToast('샘플 책장 데이터로 초기화되었습니다.');
+    });
+
+    // 초기화 실행
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderShelves();
+    });
+  </script>
+</body>
+</html>
