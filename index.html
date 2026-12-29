@@ -505,7 +505,12 @@
     topShelf.innerHTML = "";
     bottomShelf.innerHTML = "";
 
-    const visible = books.filter(b => b.status !== "읽고 싶은 책");
+    // '읽고 싶은 책' 제외 + '읽은 기간'에 2027이 포함된 책만 표시
+    const visible = books.filter(b =>
+      b.status !== "읽고 싶은 책" &&
+      b.period &&
+      b.period.includes("2027")
+    );
     const finished = visible.filter(b => b.status === "완독");
     const others = visible.filter(b => b.status === "읽는 중" || b.status === "중단");
 
